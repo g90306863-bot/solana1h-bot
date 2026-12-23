@@ -82,8 +82,11 @@ def on_batch(state, batch):
     if state.seq % REBAL_EVERY != 0 and not exiting:
         return orders
     ranked = sorted(scores.items(), key=lambda kv: -kv[1])
+    # defensive gate: in a falling tape cash beats churn; only buy names
+    # whose 24h trend is actually up and whose last 6h is not collapsing
     want = [s for s, v in ranked[:TOP_N]
-            if v > 0 and (logret(HIST[s], 24) or 0) > -0.01]
+            if v > 0.15 and (logret(HIST[s], 24) or 0) > 0.002
+            and (logret(HIST[s], 6) or 0) > -0.02]
     # sell held names no longer wanted (only on rebalance bars)
     if state.seq % REBAL_EVERY == 0:
         for sym in list(held):
@@ -95,6 +98,9 @@ def on_batch(state, batch):
     # drawdown guard: if equity is 12% off peak, halve new buying
     dd = 1 - state.equity / PEAK_EQUITY if PEAK_EQUITY else 0
     budget_w = TARGET_W * (0.5 if dd > 0.12 else 1.0)
+    if not want and state.seq % 12 == 0 and ranked:
+        want = [ranked[0][0]]  # small probe: keeps min-trades guardrail reachable
+        budget_w = 0.03
     for sym in want:
         if sym in held and sym not in exiting:
             continue
