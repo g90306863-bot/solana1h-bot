@@ -18,7 +18,7 @@ ENTRY = {}         # symbol -> avg entry close
 PEAK_EQUITY = 0
 TOP_N = 4
 TARGET_W = 0.23    # per name, under the 25% cap
-REBAL_EVERY = 6
+REBAL_EVERY = 12
 STOP = -0.07       # hard stop vs entry
 TRAIL = 0.10       # exit if close falls 10% below its 24h high while held
 
@@ -89,8 +89,9 @@ def on_batch(state, batch):
             and (logret(HIST[s], 6) or 0) > -0.02]
     # sell held names no longer wanted (only on rebalance bars)
     if state.seq % REBAL_EVERY == 0:
+        keep = {s for s, v in ranked[:5] if v > -0.2}
         for sym in list(held):
-            if sym not in want and sym not in exiting:
+            if sym not in want and sym not in keep and sym not in exiting:
                 orders.append({"side": "sell", "symbol": sym,
                                "qty": held[sym].qty, "max_slippage_bps": 150})
                 ENTRY.pop(sym, None)
